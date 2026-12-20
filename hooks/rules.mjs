@@ -319,7 +319,7 @@ export function decideHandoff(tokens, cfg, alreadyWarned, sessionId) {
     'Do not stop or pause partway: carry this request through to the end. ' +
     `When it is fully done, write a handoff note of at most 15 lines (goal, done, next step, files, open questions) to ${p}: this conversation's own file; never write another conversation's. ` +
     `Then give the user the line to send in the fresh conversation: read ${p} and continue. ` +
-    'In the Claude desktop app, replace this conversation: start a fresh session (start_session, context "fresh") with that line as its prompt, detach it (detach_session) so it reports to no one, then archive this conversation (archive_session "self"; the user approves, and it can be brought back). In a terminal, ask the user to start a fresh conversation with that line. If this conversation is compacted first, the note is given back to it. See /token-saver:handoff.'
+    'In the Claude desktop app, replace this conversation at its own level. Look at get_session "self": if it has a parentSessionId and is not detached (a side session), send that parent one message (SendMessage to that id): "Replace <this session id>: start_session (context \"fresh\") with the prompt: read ' + p + ' and continue; then archive_session <this session id>." The replacement then sits under the same parent; do nothing more. Otherwise (top level, or the parent is archived): start_session (context "fresh") with that line as its prompt, detach_session on the new session so it is top level, then archive_session "self" (the user approves; it can be brought back). In a terminal, ask the user to start a fresh conversation with that line. If this conversation is compacted first, the note is given back to it. See /token-saver:handoff.'
   );
 }
 

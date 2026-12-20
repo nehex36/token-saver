@@ -319,7 +319,7 @@ export function decideHandoff(tokens, cfg, alreadyWarned, sessionId) {
     'Do not stop or pause partway: carry this request through to the end. ' +
     `When it is fully done, write a handoff note of at most 15 lines (goal, done, next step, files, open questions) to ${p}: this conversation's own file; never write another conversation's. ` +
     `Then give the user the line to send in the fresh conversation: read ${p} and continue. ` +
-    'A conversation cannot move itself into a new one: in the Claude desktop app, propose a fresh session that starts with that line (start_session); in a terminal, ask the user to start one with it. If this conversation is compacted first, the note is given back to it. See /token-saver:handoff.'
+    'In the Claude desktop app, replace this conversation: start a fresh session (start_session, context "fresh") with that line as its prompt, detach it (detach_session) so it reports to no one, then archive this conversation (archive_session "self"; the user approves, and it can be brought back). In a terminal, ask the user to start a fresh conversation with that line. If this conversation is compacted first, the note is given back to it. See /token-saver:handoff.'
   );
 }
 

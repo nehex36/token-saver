@@ -262,8 +262,8 @@ test('handoff: said once per session when over the threshold', () => {
   assert.match(first.out, /Do not stop or pause partway/);
   assert.match(first.out, /fully done/);
   assert.doesNotMatch(first.out, /clear_session|\/clear/, 'never clears itself');
-  assert.match(first.out, /propose a fresh session that starts with that line/, 'desktop: proposes a fresh session');
-  assert.match(first.out, /in a terminal, ask the user to start one/, 'terminal: asks the user');
+  assert.match(first.out, /start_session, context "fresh".*detach_session.*archive_session "self"/s, 'desktop: replaces the conversation');
+  assert.match(first.out, /In a terminal, ask the user to start a fresh conversation/, 'terminal: asks the user');
   assert.match(first.out, /15 lines/);
   assert.equal(runHook('UserPromptSubmit', mk('h1', big), env).out, '', 'only once');
   assert.match(runHook('UserPromptSubmit', mk('h2', big), env).out, /handoffs\/h2\.md/, 'new session warned again, with its own file');

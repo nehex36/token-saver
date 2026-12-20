@@ -15,9 +15,6 @@ Write this conversation's own note, `.claude/scratch/handoffs/${CLAUDE_SESSION_I
 
 Write facts only: no history of attempts, no pasted output.
 
-Then give the user the line to send in the fresh conversation: `read <that path> and continue`. In the Claude desktop app, replace this conversation at its own level. `start_session` always nests the new session under the caller, and `detach_session` only moves it to top level, so:
-
-- A side session (`get_session` "self" shows a `parentSessionId` and is not detached): send the parent one message (`SendMessage` to that id) asking it to `start_session` (context "fresh") with that line as the prompt and then `archive_session` this session's id. The replacement sits under the same parent. Do nothing more.
-- A top-level conversation (or one whose parent is archived): `start_session` (context "fresh") with that line as its prompt, `detach_session` on the new session, then `archive_session` "self" (the user approves; it can be brought back).
+Then give the user the line to send in the fresh conversation: `read <that path> and continue`. In the Claude desktop app: `start_session` (context "fresh") with that line as its prompt, `detach_session` on the new session so it sits at the top level, then end this conversation with a last line: `replaced by [<new session title>](#<new session id>); continue there`. Never archive a conversation.
 
  In a terminal, ask the user to start a fresh conversation with that line. If this conversation is compacted before that, the note is given back to it after the compaction (the session id stays the same).

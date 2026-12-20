@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   mergeConfig, decideRead, decideShell, normalizeCommand, nextFailureState, responseFailed,
-  contextTokensFromLines, decideHandoff, decideAgent, startKey, pushRecent, overCap, relayAdvice, decideRelay,
+  contextTokensFromLines, decideHandoff, decideAgent, startKey, pushRecent, overCap, relayAdvice,
   recentStarts, denyOutput, rewriteOutput, contextOutput, SESSION_START_TEXT, CONFIG_NAME,
 } from './rules.mjs';
 
@@ -96,15 +96,6 @@ function relayFile(input) {
   return path.join(d, `${safeId(input.session_id)}-${safeId(input.agent_id)}.json`);
 }
 
-function relayPre(input) {
-  const file = relayFile(input);
-  const flag = readJson(file);
-  if (!flag) return null;
-  const { deny, next } = decideRelay(flag, input.tool_name, input.tool_input, input.agent_id);
-  writeAtomic(file, JSON.stringify(next));
-  return deny ? denyOutput(deny) : null;
-}
-
 function readTail(file, bytes) {
   const fd = fs.openSync(file, 'r');
   try {
@@ -139,8 +130,8 @@ function relayPost(input) {
   if (!tp) return null;
   const tokens = contextTokensFromLines(readTail(tp, 64 * 1024), true);
   if (!overCap(tokens, loadConfig(input.cwd))) return null;
-  try { fs.writeFileSync(file, JSON.stringify({ others: 0, t: Date.now() }), { flag: 'wx' }); } catch { return null; }
-  return relayAdvice(input.agent_id);
+  try { fs.writeFileSync(file, JSON.stringify({ t: Date.now(), tokens }), { flag: 'wx' }); } catch { return null; }
+  return relayAdvice(input.agent_id, input.session_id);
 }
 
 // model of the caller: last assistant row with message.model in the last 64 KB of its own transcript
@@ -161,10 +152,6 @@ function starterModel(input) {
 function preToolUse(input) {
   const tool = input.tool_name;
   const ti = input.tool_input || {};
-  if (input.agent_id) {
-    const r = relayPre(input);
-    if (r) return r;
-  }
   const cfg = loadConfig(input.cwd);
   if (tool === 'Read') {
     const fp = ti.file_path || ti.path;
@@ -225,7 +212,7 @@ function userPromptSubmit(input) {
   if (fs.existsSync(marker)) return null;
   const lines = readTail(input.transcript_path, 1_000_000);
   const tokens = contextTokensFromLines(lines);
-  const msg = decideHandoff(tokens, cfg, false);
+  const msg = decideHandoff(tokens, cfg, false, input.session_id);
   if (!msg) return null;
   writeAtomic(marker, String(Date.now()));
   return msg;

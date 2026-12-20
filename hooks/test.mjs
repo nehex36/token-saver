@@ -257,10 +257,14 @@ test('handoff: said once per session when over the threshold', () => {
   const mk = (sid, t) => JSON.stringify({ session_id: sid, transcript_path: t, cwd: tmp, prompt: 'go' });
   assert.equal(runHook('UserPromptSubmit', mk('h0', small), env).out, '');
   const first = runHook('UserPromptSubmit', mk('h1', big), env);
-  assert.match(first.out, /\.claude\/scratch\/HANDOFF\.md/);
+  assert.match(first.out, /\.claude\/scratch\/handoffs\/h1\.md/, 'its own file');
+  assert.doesNotMatch(first.out, /HANDOFF\.md/, 'never the shared file');
+  assert.match(first.out, /Do not stop or pause partway/);
+  assert.match(first.out, /fully done/);
+  assert.match(first.out, /Only once the note is written.*clear_session.*\/clear/s, 'may clear itself, only after the note');
   assert.match(first.out, /15 lines/);
   assert.equal(runHook('UserPromptSubmit', mk('h1', big), env).out, '', 'only once');
-  assert.match(runHook('UserPromptSubmit', mk('h2', big), env).out, /HANDOFF/, 'new session warned again');
+  assert.match(runHook('UserPromptSubmit', mk('h2', big), env).out, /handoffs\/h2\.md/, 'new session warned again, with its own file');
 });
 
 test('handoff: threshold comes from the project config', () => {
@@ -269,7 +273,7 @@ test('handoff: threshold comes from the project config', () => {
   fs.mkdirSync(path.join(proj, '.claude'), { recursive: true });
   fs.writeFileSync(path.join(proj, '.claude', 'token-saver.json'), '{"handoffTokens": 500}');
   const t = transcript([asst(1000)]);
-  assert.match(runHook('UserPromptSubmit', JSON.stringify({ session_id: 'c1', transcript_path: t, cwd: proj }), env).out, /HANDOFF/);
+  assert.match(runHook('UserPromptSubmit', JSON.stringify({ session_id: 'c1', transcript_path: t, cwd: proj }), env).out, /handoffs\/c1\.md/);
 });
 
 // ---------- SessionStart ----------
@@ -338,7 +342,15 @@ test('relay: a subagent is measured by its own record, never by the main convers
   assert.match(post('agC').json.hookSpecificOutput.additionalContext, /RELAY/, 'a large own record: over the cap');
 });
 
-test('relay: cap, one instruction, 6 other calls, then deny; handoff Write allowed; main never capped', () => {
+test('handoff: one file per conversation and per subagent, never shared', () => {
+  const a = R.handoffPath('s1'), b = R.handoffPath('s2'), s = R.handoffPath('s1', 'ag1'), t = R.handoffPath('s1', 'ag2');
+  assert.equal(a, '.claude/scratch/handoffs/s1.md');
+  assert.equal(s, '.claude/scratch/handoffs/s1-ag1.md');
+  assert.equal(new Set([a, b, s, t]).size, 4);
+  assert.equal(R.handoffPath('../x/y'), '.claude/scratch/handoffs/.._x_y.md', 'no path tricks');
+});
+
+test('relay: cap, one instruction to finish first, never a refused tool; main never capped', () => {
   const env = { CLAUDE_PLUGIN_DATA: path.join(tmp, 'data-r') };
   const small = transcript([asst(1000)]);
   const big = transcript([asst(1000), asst(120000)]);
@@ -347,16 +359,12 @@ test('relay: cap, one instruction, 6 other calls, then deny; handoff Write allow
   assert.equal(post(small).out, '', 'under the cap nothing');
   assert.equal(fs.existsSync(path.join(tmp, 'data-r', 'relay', 'r1-ag1.json')), false);
   const first = post(big);
-  assert.match(first.json.hookSpecificOutput.additionalContext, /handoff-ag1\.md.*RELAY/s);
+  assert.match(first.json.hookSpecificOutput.additionalContext, /Do not stop partway.*handoffs\/r1-ag1\.md.*RELAY/s);
   assert.ok(fs.existsSync(path.join(tmp, 'data-r', 'relay', 'r1-ag1.json')), 'flag written');
   assert.equal(post(big).out, '', 'instruction only once');
-  assert.equal(pre('Write', { file_path: '/p/.claude/scratch/handoff-ag1.md' }).out, '', 'handoff write allowed');
-  for (let i = 1; i <= 6; i++) assert.equal(pre('Grep', { pattern: 'x' }).out, '', 'call ' + i);
-  const seventh = pre('Grep', { pattern: 'x' });
-  assert.equal(seventh.json.hookSpecificOutput.permissionDecision, 'deny');
-  assert.match(seventh.json.hookSpecificOutput.permissionDecisionReason, /RELAY/);
-  assert.equal(pre('Write', { file_path: '/p/handoff-ag1.md' }).out, '', 'handoff write still allowed after cap');
-  assert.equal(pre('Read', { file_path: '/p/a.js' }).json.hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(pre('Write', { file_path: '/p/.claude/scratch/handoffs/r1-ag1.md' }).out, '', 'handoff write allowed');
+  for (let i = 1; i <= 20; i++) assert.equal(pre('Grep', { pattern: 'x' }).out, '', 'past the cap, call ' + i + ' still runs');
+  assert.equal(pre('Read', { file_path: '/p/a.js', offset: 1, limit: 5 }).out, '', 'reads still run');
   // other agent and main conversation are untouched
   assert.equal(pre('Grep', {}, { agent_id: 'ag2' }).out, '');
   const main = runHook('PostToolUse', JSON.stringify({ session_id: 'r1', transcript_path: big, cwd: tmp, tool_name: 'Read', tool_input: {} }), env);

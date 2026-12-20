@@ -23,7 +23,7 @@ export const SESSION_START_TEXT = [
   '3. Do small or known-target work yourself; give broad searches to a subagent.',
   '4. Subagent model: haiku for lookups, sonnet for bounded work, opus for judgement. If you set one: never above yours, never fable; effort at most high.',
   '5. After two failed attempts, stop and run /token-saver:diagnose.',
-  'A subagent reply ending in RELAY stopped at its cap: start a replacement and give it the handoff path.',
+  'Write only your own handoff file, at the hook\'s path. Subagent reply ending RELAY: start a replacement with its path.',
 ].join('\n');
 
 export function mergeConfig(raw) {
@@ -301,13 +301,25 @@ export function contextTokensFromLines(lines, includeSidechain = false) {
   return null;
 }
 
-export function decideHandoff(tokens, cfg, alreadyWarned) {
+// One handoff file per conversation, and per subagent inside it, so conversations running side by
+// side never write over each other's notes. Ids are reduced to safe file-name characters.
+const fileId = (id) => String(id || 'unknown').replace(/[^\w.-]/g, '_').slice(0, 80);
+export function handoffPath(sessionId, agentId) {
+  return `.claude/scratch/handoffs/${fileId(sessionId)}${agentId ? '-' + fileId(agentId) : ''}.md`;
+}
+
+// Past the mark the work is never stopped partway: the request in hand is carried through to the
+// end, and only then is the handoff written and a fresh conversation suggested.
+export function decideHandoff(tokens, cfg, alreadyWarned, sessionId) {
   if (alreadyWarned || tokens === null || tokens === undefined) return null;
   if (tokens < cfg.handoffTokens) return null;
+  const p = handoffPath(sessionId);
   return (
-    `token-saver: this conversation is about ${Math.round(tokens / 1000)}k tokens, over the ${Math.round(cfg.handoffTokens / 1000)}k limit. ` +
-    'Before the next step, write a handoff note of at most 15 lines (goal, done, next step, files, open questions) to .claude/scratch/HANDOFF.md, ' +
-    'then tell the user to start a fresh conversation (/clear) and read that file first. See /token-saver:handoff.'
+    `token-saver: this conversation is about ${Math.round(tokens / 1000)}k tokens, past the ${Math.round(cfg.handoffTokens / 1000)}k mark. ` +
+    'Do not stop or pause partway: carry this request through to the end. ' +
+    `When it is fully done, write a handoff note of at most 15 lines (goal, done, next step, files, open questions) to ${p}: this conversation's own file; never write another conversation's. ` +
+    `Then give the user the line to send in the fresh conversation: read ${p} and continue. ` +
+    'Only once the note is written: if you have a tool that clears this conversation (in the Claude desktop app, clear_session with session_id "self"), you may clear it yourself; otherwise ask the user to type /clear. See /token-saver:handoff.'
   );
 }
 
@@ -363,33 +375,18 @@ export function decideAgent(toolInput, starter = '', isSub = false, started = 0,
 
 // ---------- subagent relay ----------
 
-export const RELAY_OTHER_ALLOWED = 6;
-export const RELAY_DENY =
-  'token-saver: this subagent is past its context cap.\n' +
-  'Stop using tools: end your reply with the handoff path and the single last line RELAY.';
-
-export function relayAdvice(agentId) {
+// A subagent past its cap is never refused tools: it finishes the step it is on, and hands over only
+// if work remains, in its own file (keyed by conversation and agent id).
+export function relayAdvice(agentId, sessionId) {
   return (
-    'You are at the context cap for one run. Write a handoff of at most 15 lines to ' +
-    `.claude/scratch/handoff-${agentId}.md (done, verified, left to do, next step, files changed), ` +
-    'then end your reply with that path and the single last line RELAY.'
+    'You are past the context cap for one run. Do not stop partway: finish the step you are on, and the whole task if little is left. ' +
+    `Then, only if work remains, write a handoff of at most 15 lines to ${handoffPath(sessionId, agentId)} (your own file: done, verified, left to do, next step, files changed), ` +
+    'and end your reply with that path and the single last line RELAY.'
   );
-}
-
-export function isHandoffWrite(toolName, toolInput, agentId) {
-  return toolName === 'Write' && !!toolInput && baseName(toolInput.file_path) === `handoff-${agentId}.md`;
 }
 
 export function overCap(tokens, cfg) {
   return tokens !== null && tokens !== undefined && tokens >= cfg.subagentCapTokens;
-}
-
-// flag: { others } for a run that already got the instruction. Returns { deny, next }.
-export function decideRelay(flag, toolName, toolInput, agentId) {
-  if (isHandoffWrite(toolName, toolInput, agentId)) return { deny: null, next: flag };
-  const others = (flag.others || 0) + 1;
-  const next = { ...flag, others };
-  return others > RELAY_OTHER_ALLOWED ? { deny: RELAY_DENY, next } : { deny: null, next };
 }
 
 // ---------- output builders ----------

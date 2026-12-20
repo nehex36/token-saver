@@ -261,7 +261,9 @@ test('handoff: said once per session when over the threshold', () => {
   assert.doesNotMatch(first.out, /HANDOFF\.md/, 'never the shared file');
   assert.match(first.out, /Do not stop or pause partway/);
   assert.match(first.out, /fully done/);
-  assert.match(first.out, /Only once the note is written.*clear_session.*\/clear/s, 'may clear itself, only after the note');
+  assert.doesNotMatch(first.out, /clear_session|\/clear/, 'never clears itself');
+  assert.match(first.out, /propose a fresh session that starts with that line/, 'desktop: proposes a fresh session');
+  assert.match(first.out, /in a terminal, ask the user to start one/, 'terminal: asks the user');
   assert.match(first.out, /15 lines/);
   assert.equal(runHook('UserPromptSubmit', mk('h1', big), env).out, '', 'only once');
   assert.match(runHook('UserPromptSubmit', mk('h2', big), env).out, /handoffs\/h2\.md/, 'new session warned again, with its own file');
@@ -286,6 +288,20 @@ test('session start: at most 90 words, general rules only', () => {
   assert.match(r.out, /token-saver:diagnose/);
   assert.match(r.out, /never above yours, never fable/);
   assert.doesNotMatch(r.out, /work-governance|scout|auditor|researcher|company/i);
+});
+
+test('session start after a compaction gives the main conversation its own note back', () => {
+  const proj = path.join(tmp, 'pc');
+  fs.mkdirSync(path.join(proj, '.claude', 'scratch', 'handoffs'), { recursive: true });
+  fs.writeFileSync(path.join(proj, '.git'), '');
+  fs.writeFileSync(path.join(proj, '.claude', 'scratch', 'handoffs', 'c1.md'), 'Goal: finish the report.');
+  const mk = (o) => JSON.stringify({ cwd: proj, ...o });
+  const r = runHook('SessionStart', mk({ session_id: 'c1', source: 'compact' }));
+  assert.match(r.out, /compacted/);
+  assert.match(r.out, /Goal: finish the report\./);
+  assert.doesNotMatch(runHook('SessionStart', mk({ session_id: 'c1', source: 'startup' })).out, /finish the report/, 'only after a compaction');
+  assert.doesNotMatch(runHook('SessionStart', mk({ session_id: 'c2', source: 'compact' })).out, /finish the report/, 'never another conversation\'s note');
+  assert.doesNotMatch(runHook('SessionStart', mk({ session_id: 'c1', source: 'compact', agent_id: 'a1' })).out, /finish the report/, 'not for a subagent');
 });
 
 // ---------- robustness ----------

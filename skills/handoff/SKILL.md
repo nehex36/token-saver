@@ -15,4 +15,4 @@ Write this conversation's own note, `.claude/scratch/handoffs/${CLAUDE_SESSION_I
 
 Write facts only: no history of attempts, no pasted output.
 
-Then give the user the line to send in the fresh conversation: `read <that path> and continue`. Only once the note is written: if you have a tool that clears this conversation (in the Claude desktop app, `clear_session` with `session_id` "self"), you may clear it yourself; otherwise ask the user to type `/clear`.
+Then give the user the line to send in the fresh conversation: `read <that path> and continue`. A conversation cannot move itself into a new one. In the Claude desktop app, propose a fresh session (`start_session`) whose first message is that line; in a terminal, ask the user to start one with it. If this conversation is compacted before that, the note is given back to it after the compaction (the session id stays the same).

@@ -6,7 +6,7 @@ import path from 'node:path';
 import {
   mergeConfig, decideRead, decideShell, normalizeCommand, nextFailureState, responseFailed,
   contextTokensFromLines, decideHandoff, decideAgent, startKey, pushRecent, overCap, relayAdvice,
-  recentStarts, denyOutput, rewriteOutput, contextOutput, SESSION_START_TEXT, CONFIG_NAME,
+  recentStarts, denyOutput, rewriteOutput, contextOutput, SESSION_START_TEXT, compactText, handoffPath, CONFIG_NAME,
 } from './rules.mjs';
 
 const MAX_TEXT = 2_000_000; // bytes read for an outline
@@ -237,9 +237,16 @@ function cleanState() {
   }
 }
 
-function sessionStart() {
+// After a compaction, the main conversation gets its own handoff note back (same session id).
+function compactNote(input) {
+  if (!input || input.source !== 'compact' || input.agent_id || !input.session_id) return null;
+  try { return compactText(input.session_id, fs.readFileSync(path.join(projectRoot(input.cwd), handoffPath(input.session_id)), 'utf8')); } catch { return null; }
+}
+
+function sessionStart(input) {
+  const note = compactNote(input);
   try { cleanState(); } catch { /* ignore */ }
-  return SESSION_START_TEXT;
+  return note ? `${SESSION_START_TEXT}\n\n${note}` : SESSION_START_TEXT;
 }
 
 async function main() {
@@ -249,7 +256,7 @@ async function main() {
   try { input = raw.trim() ? JSON.parse(raw) : {}; } catch { return done(); }
   if (!input || typeof input !== 'object') return done();
   switch (event) {
-    case 'SessionStart': return done(sessionStart());
+    case 'SessionStart': return done(sessionStart(input));
     case 'UserPromptSubmit': return done(userPromptSubmit(input));
     case 'PreToolUse': return done(preToolUse(input));
     case 'PostToolUse': return done(postTool(input, responseFailed(input.tool_response)));

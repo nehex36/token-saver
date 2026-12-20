@@ -319,8 +319,17 @@ export function decideHandoff(tokens, cfg, alreadyWarned, sessionId) {
     'Do not stop or pause partway: carry this request through to the end. ' +
     `When it is fully done, write a handoff note of at most 15 lines (goal, done, next step, files, open questions) to ${p}: this conversation's own file; never write another conversation's. ` +
     `Then give the user the line to send in the fresh conversation: read ${p} and continue. ` +
-    'Only once the note is written: if you have a tool that clears this conversation (in the Claude desktop app, clear_session with session_id "self"), you may clear it yourself; otherwise ask the user to type /clear. See /token-saver:handoff.'
+    'A conversation cannot move itself into a new one: in the Claude desktop app, propose a fresh session that starts with that line (start_session); in a terminal, ask the user to start one with it. If this conversation is compacted first, the note is given back to it. See /token-saver:handoff.'
   );
+}
+
+// After a compaction the session id stays the same, so the conversation's own note (if it wrote
+// one) is given back to it. At most NOTE_MAX characters.
+export const NOTE_MAX = 4000;
+export function compactText(sessionId, note) {
+  const text = String(note || '').trim();
+  if (!text) return null;
+  return `This conversation was compacted. Its own handoff note (${handoffPath(sessionId)}) follows; continue from it.\n\n${text.slice(0, NOTE_MAX)}`;
 }
 
 // ---------- subagent starts: model, effort and runaway guard ----------

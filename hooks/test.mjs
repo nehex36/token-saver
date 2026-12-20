@@ -280,7 +280,8 @@ test('session start: at most 90 words, general rules only', () => {
   assert.ok(words <= 90, `${words} words`);
   assert.match(r.out, /RELAY/);
   assert.match(r.out, /token-saver:diagnose/);
-  assert.doesNotMatch(r.out, /work-governance|scout|auditor|researcher|fable|opus|sonnet|haiku|company/i);
+  assert.match(r.out, /never above yours, never fable/);
+  assert.doesNotMatch(r.out, /work-governance|scout|auditor|researcher|company/i);
 });
 
 // ---------- robustness ----------
@@ -382,7 +383,10 @@ test('agent: effort and start caps', () => {
     return r.json ? r.json.hookSpecificOutput : null;
   };
   const env = { CLAUDE_PLUGIN_DATA: path.join(tmp, 'data-c') };
-  for (let i = 0; i < 39; i++) assert.equal(run(env, 'e1', {}), null);
+  assert.match(run(env, 'e1', { effort: 'max' }).permissionDecisionReason, /effort "max" is not allowed/);
+  assert.match(run(env, 'e1', { effort: 'xhigh' }).permissionDecisionReason, /effort "xhigh" is not allowed/);
+  assert.equal(run(env, 'e1', { effort: 'high' }), null);
+  for (let i = 0; i < 38; i++) assert.equal(run(env, 'e1', {}), null);
   assert.equal(run(env, 'e1', {}), null, '40th allowed');
   const d = run(env, 'e1', {});
   assert.match(d.permissionDecisionReason, /started 40 subagents.*safety ceiling.*maxStartsMain/s);
@@ -545,16 +549,57 @@ test('starts: only the last 10 minutes count; state is written by rename', () =>
   assert.equal(R.recentStarts([old, fresh, 'x', null], Date.now()).length, 1);
 });
 
-// ---------- general only ----------
-test('general: model and effort of a subagent are never policed; no start log is written', () => {
-  const env = { CLAUDE_PLUGIN_DATA: path.join(tmp, 'data-gen') };
-  const run = (ti, extra = {}) => runHook('PreToolUse', JSON.stringify({ session_id: 'g', cwd: tmp, tool_name: 'Agent', tool_input: ti, ...extra }), env);
-  for (const ti of [{ model: 'fable' }, { model: 'opus' }, { model: 'claude-mythos-1' }, { effort: 'max' }, { effort: 'xhigh', model: 'opus' }]) {
-    assert.equal(run({ ...ti, prompt: JSON.stringify(ti) }).out, '', JSON.stringify(ti));
-    assert.equal(run({ ...ti, prompt: 'sub ' + JSON.stringify(ti) }, { agent_id: 'sub1' }).out, '', 'from a subagent ' + JSON.stringify(ti));
+// ---------- subagent model ----------
+test('agent: fable and mythos denied; opus, sonnet and no model allowed; no start log is written', () => {
+  const env = { CLAUDE_PLUGIN_DATA: path.join(tmp, 'data-a') };
+  const start = (tool, ti) => runHook('PreToolUse', JSON.stringify({ session_id: 'sa', cwd: tmp, tool_name: tool, tool_input: ti }), env);
+  for (const tool of ['Agent', 'Task']) {
+    const d = start(tool, { subagent_type: 'x', prompt: 'p', model: 'fable' });
+    assert.equal(d.json.hookSpecificOutput.permissionDecision, 'deny');
+    assert.match(d.json.hookSpecificOutput.permissionDecisionReason, /opus.*sonnet/s);
+    assert.equal(d.json.hookSpecificOutput.permissionDecisionReason.split('\n').length, 2);
   }
-  assert.equal(fs.existsSync(path.join(tmp, 'data-gen', 'subagents.log')), false);
+  assert.equal(start('Agent', { model: 'claude-fable-5' }).json.hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(start('Agent', { model: 'claude-mythos-1' }).json.hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(start('Agent', { subagent_type: 'reviewer', model: 'opus' }).out, '');
+  assert.equal(start('Agent', { subagent_type: 'general-purpose', model: 'sonnet' }).out, '');
+  assert.equal(start('Agent', { subagent_type: 'general-purpose' }).out, '');
+  assert.equal(fs.existsSync(path.join(tmp, 'data-a', 'subagents.log')), false);
 });
+
+test('agent: starter model limits the subagent model', () => {
+  const env = { CLAUDE_PLUGIN_DATA: path.join(tmp, 'data-b') };
+  const tr = (model) => transcript([asst(5), { type: 'assistant', message: { role: 'assistant', model } }, { type: 'user' }]);
+  const start = (model, starter, sub) => {
+    const inp = { session_id: 'sb', cwd: tmp, tool_name: 'Agent', tool_input: { model, prompt: `${model} ${starter} ${sub} ${Math.random()}` } };
+    if (starter) inp[sub ? 'agent_transcript_path' : 'transcript_path'] = tr(starter);
+    if (sub) inp.agent_id = 'a1';
+    const r = runHook('PreToolUse', JSON.stringify(inp), env);
+    return r.json ? r.json.hookSpecificOutput.permissionDecision : r.out;
+  };
+  assert.equal(start('opus', 'claude-opus-4-1'), '');
+  assert.equal(start('opus', 'claude-sonnet-5-5'), 'deny');
+  assert.equal(start('haiku', 'claude-sonnet-5-5'), '');
+  assert.equal(start('sonnet', 'claude-haiku-4-5'), 'deny');
+  assert.equal(start('fable', 'claude-opus-4-1'), 'deny');
+  assert.equal(start('fable', 'claude-fable-5'), 'deny');
+  assert.equal(start('opus', 'claude-fable-5'), '');
+  assert.equal(start('', 'claude-haiku-4-5'), '');
+  assert.equal(start('opus', ''), '', 'unknown starter, main');
+  assert.equal(start('opus', '', true), 'deny', 'unknown starter, subagent');
+  assert.equal(start('sonnet', '', true), '');
+  assert.equal(start('opus', 'claude-opus-4-1', true), '', 'subagent transcript preferred');
+});
+
+test('agent: effort above high is refused, in any case', () => {
+  for (const e of ['max', 'xhigh', 'MAX', 'ultra']) assert.match(R.decideAgent({ effort: e }).deny, new RegExp(`effort "${e.toLowerCase()}" is not allowed`));
+  for (const e of ['low', 'medium', 'high', 'HIGH']) assert.equal(R.decideAgent({ effort: e }).deny, undefined, e);
+  assert.equal(R.modelClass('claude-opus-5-5'), 'opus');
+  assert.equal(R.modelClass('inherit'), 'other');
+  assert.equal(R.modelClass(''), 'unset');
+});
+
+// ---------- general only ----------
 
 test('general: no company or governance hooks, agents or skills', () => {
   const root = path.join(here, '..');

@@ -20,8 +20,9 @@ export const SESSION_START_TEXT = [
   'token-saver rules:',
   '1. Read ranges of large files; Grep before Read.',
   '2. Batch independent read-only calls in one turn.',
-  '3. Do small or known-target work yourself; use a subagent for broad searches whose raw output you do not need.',
-  '4. After two failed attempts, stop and run /token-saver:diagnose.',
+  '3. Do small or known-target work yourself; give broad searches to a subagent.',
+  '4. Subagent model: haiku for lookups, sonnet for bounded work, opus for judgement. If you set one: never above yours, never fable; effort at most high.',
+  '5. After two failed attempts, stop and run /token-saver:diagnose.',
   'A subagent reply ending in RELAY stopped at its cap: start a replacement and give it the handoff path.',
 ].join('\n');
 
@@ -310,8 +311,20 @@ export function decideHandoff(tokens, cfg, alreadyWarned) {
   );
 }
 
-// ---------- runaway subagent starts ----------
-// Only a guard against a run that went wrong: it never decides which model or effort a subagent uses.
+// ---------- subagent starts: model, effort and runaway guard ----------
+
+// A subagent may not outrank its starter: opus or flagship starters may pick opus, sonnet or haiku,
+// sonnet may pick sonnet or haiku, haiku only haiku, and nobody may pick fable or mythos.
+const ALLOWED = { top: ['opus', 'sonnet', 'haiku'], sonnet: ['sonnet', 'haiku'], haiku: ['haiku'] };
+export const EFFORTS = ['low', 'medium', 'high'];
+
+export function modelClass(model) {
+  const m = String(model || '').toLowerCase();
+  if (!m) return 'unset';
+  if (m.includes('fable') || m.includes('mythos')) return 'fable';
+  for (const k of ['opus', 'sonnet', 'haiku']) if (m.includes(k)) return k;
+  return 'other';
+}
 
 export const LOOP_KEEP = 30;
 export const LOOP_TEXT = 'You have already started this agent with the same task twice in this run. Read what it returned, or change the task; starting it again would repeat the same work.';
@@ -322,14 +335,29 @@ export const startKey = (ti) => ({ callee: (ti && typeof ti.subagent_type === 's
 export const isRepeat = (recent, key) => key.hash !== promptHash('') && Array.isArray(recent) && recent.filter((r) => r && r.callee === key.callee && r.hash === key.hash).length >= 2;
 export const pushRecent = (recent, key) => [...(Array.isArray(recent) ? recent : []), key].slice(-LOOP_KEEP);
 
-// isSub: caller is a subagent. started: starts in the window. Returns { deny } or {}.
-export function decideAgent(toolInput, isSub = false, started = 0, cfg = DEFAULTS, recent = []) {
+// starter: model id of the caller ('' if unknown); isSub: caller is a subagent; started: starts in the window.
+// Returns { deny } or {}. A start with no model is never refused for its model.
+export function decideAgent(toolInput, starter = '', isSub = false, started = 0, cfg = DEFAULTS, recent = []) {
   const ti = toolInput && typeof toolInput === 'object' ? toolInput : {};
+  const model = typeof ti.model === 'string' ? ti.model : '';
+  const effort = typeof ti.effort === 'string' ? ti.effort.toLowerCase() : '';
+  if (effort && !EFFORTS.includes(effort)) {
+    return { deny: `token-saver: effort "${effort}" is not allowed for a subagent.\nUse high at most, or leave the effort out.` };
+  }
   const max = isSub ? cfg.maxStartsSubagent : cfg.maxStartsMain;
   if (started >= max) {
     return { deny: `token-saver: this conversation has started ${started} subagents in 10 minutes. This is a safety ceiling for a run that went wrong.\nDo the work yourself, or ask the user to raise ${isSub ? 'maxStartsSubagent' : 'maxStartsMain'} in .claude/${CONFIG_NAME}.` };
   }
   if (cfg.loopDetector !== false && isRepeat(recent, startKey(ti))) return { deny: LOOP_TEXT };
+  const asked = modelClass(model);
+  if (asked === 'unset') return {};
+  const sc = modelClass(starter);
+  let allowed;
+  if (!['opus', 'fable', 'sonnet', 'haiku'].includes(sc)) allowed = isSub ? ['sonnet', 'haiku'] : ['opus', 'sonnet', 'haiku'];
+  else allowed = sc === 'sonnet' || sc === 'haiku' ? ALLOWED[sc] : ALLOWED.top;
+  if (!allowed.includes(asked)) {
+    return { deny: `token-saver: from this starter a subagent may use: ${allowed.join(', ')} (never fable).\nPick one of those, or leave the model out.` };
+  }
   return {};
 }
 

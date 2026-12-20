@@ -143,6 +143,21 @@ function relayPost(input) {
   return relayAdvice(input.agent_id);
 }
 
+// model of the caller: last assistant row with message.model in the last 64 KB of its own transcript
+function starterModel(input) {
+  const tp = ownTranscript(input);
+  if (!tp) return '';
+  try {
+    const lines = readTail(tp, 64 * 1024);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i]) continue;
+      let row; try { row = JSON.parse(lines[i]); } catch { continue; }
+      if (row && row.type === 'assistant' && row.message && typeof row.message.model === 'string' && row.message.model) return row.message.model;
+    }
+  } catch { /* unknown */ }
+  return '';
+}
+
 function preToolUse(input) {
   const tool = input.tool_name;
   const ti = input.tool_input || {};
@@ -166,7 +181,7 @@ function preToolUse(input) {
     let times = [];
     let recent = [];
     try { const st = JSON.parse(fs.readFileSync(cf, 'utf8')); times = recentStarts(st.times, now); recent = Array.isArray(st.recent) ? st.recent : []; } catch { /* none yet */ }
-    const d = decideAgent(ti, !!input.agent_id, times.length, cfg, recent);
+    const d = decideAgent(ti, ti.model ? starterModel(input) : '', !!input.agent_id, times.length, cfg, recent);
     if (d.deny) return denyOutput(d.deny);
     try {
       fs.mkdirSync(path.dirname(cf), { recursive: true });

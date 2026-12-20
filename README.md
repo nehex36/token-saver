@@ -2,7 +2,7 @@
 
 General token-saving hooks for Claude Code, for any project and any conversation. Needs Node 20 or newer. No dependencies, no network, no changes to your settings.
 
-It never decides which model or effort you or a subagent use, adds no agents, and changes no workflow: it only stops tokens from being spent on output nobody needs.
+It adds no agents and changes no workflow: it stops tokens from being spent on output nobody needs, and keeps subagents from running on a costlier model than the conversation that started them.
 
 ## What it does
 
@@ -11,8 +11,9 @@ It never decides which model or effort you or a subagent use, adds no agents, an
 - **Two-attempt stop.** The second failure in a row of the same command tells Claude to stop editing and write three hypotheses with one read-only check each, instead of burning tokens on a third guess.
 - **Handoff nudge.** Once per session, when the conversation passes 150,000 tokens, Claude is told to write a 15-line note to `.claude/scratch/HANDOFF.md` so a fresh conversation can continue cheaply.
 - **Subagent context cap.** A subagent past 100,000 tokens is told once to write a 15-line handoff to `.claude/scratch/handoff-<agent_id>.md` and end its reply with `RELAY`. It then gets that one Write and 6 more tool calls; after that every tool is refused. The parent starts a replacement with the handoff path. The main conversation is never capped.
+- **Subagent model and effort.** The conversation that starts a subagent picks its model: haiku for lookups, sonnet for bounded work, opus for judgement. A subagent may not outrank its starter: opus or flagship starters may pick opus, sonnet or haiku, sonnet may pick sonnet or haiku, haiku only haiku, and nobody may pick fable or mythos. If the starter's model cannot be read, sonnet and haiku are allowed, and opus only from the main conversation. A start with no model is always allowed (the agent's own or default model applies). Effort above high is refused.
 - **Runaway-start guard.** A third start of the same agent with the same task is refused (prompts compared ignoring case, spacing and digits, over the last 30 starts of that caller), and so is a start past 40 (main conversation) or 10 (one subagent run) within the last 10 minutes. These are ceilings for a run that went wrong, not working limits.
-- **Start text.** Five short rules (about 60 words): read ranges, batch read-only calls, keep small work out of subagents, the two-attempt stop and what `RELAY` means.
+- **Start text.** Five short rules and a note on `RELAY`, under 90 words: read ranges, batch read-only calls, keep small work out of subagents, the subagent model rule and the two-attempt stop.
 - **Skills** (typed by you): `/token-saver:handoff` and `/token-saver:diagnose`.
 
 ## Change thresholds

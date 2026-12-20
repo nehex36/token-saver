@@ -1,0 +1,9 @@
+{
+  "name": "token-saver",
+  "displayName": "Token Saver",
+  "version": "0.1.0",
+  "description": "General token-saving hooks for any Claude Code conversation: read gate, noisy-command tail, handoff nudge, subagent context cap, runaway-start guard, two-attempt stop.",
+  "author": { "name": "token-saver" },
+  "license": "MIT",
+  "keywords": ["tokens", "context", "hooks", "cost"]
+}

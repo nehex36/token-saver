@@ -1,0 +1,13 @@
+{
+  "name": "token-saver",
+  "owner": { "name": "nehex36" },
+  "metadata": { "description": "General token-saving hooks for Claude Code." },
+  "plugins": [
+    {
+      "name": "token-saver",
+      "source": "./",
+      "description": "General token-saving hooks for any Claude Code conversation: read gate, noisy-command tail, handoff nudge, subagent context cap, runaway-start guard, two-attempt stop.",
+      "version": "0.1.0"
+    }
+  ]
+}

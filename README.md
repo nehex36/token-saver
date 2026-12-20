@@ -1,0 +1,43 @@
+# token-saver
+
+General token-saving hooks for Claude Code, for any project and any conversation. Needs Node 20 or newer. No dependencies, no network, no changes to your settings.
+
+It never decides which model or effort you or a subagent use, adds no agents, and changes no workflow: it only stops tokens from being spent on output nobody needs.
+
+## What it does
+
+- **Read gate.** Lock files, `*.min.js`, `*.min.css` and `*.map` are refused. A read with no `offset` and no `limit` of a text file over 32,000 bytes is refused and answered with an outline (at most 40 lines) and the advice to read a range.
+- **Noisy commands.** `pytest`, `jest`, `vitest`, `npm test`, `cargo test`, `go test`, `npm install`, `pip install` and an unbounded `git log` are rewritten so the output goes to a log file in the temp folder; only 40 lines and the exit code come back (the real exit code is kept). A command containing any of `; & | > < ` $ ( ) { } @` or a line break is never rewritten. The rewritten command looks different from your permission rules, so Claude Code may ask you to approve it. Set `rewriteAutoApprove` to skip that prompt for a test run started through something already in the project (`npm test`, `npm run <script>`, `pytest`, `cargo test`, `go test`) whose every argument is a plain flag or word (no URL, path separator or quote). An install is still rewritten but never approved by the plugin, and neither is any other rewrite: those get no decision, so the normal permission flow applies.
+- **Two-attempt stop.** The second failure in a row of the same command tells Claude to stop editing and write three hypotheses with one read-only check each, instead of burning tokens on a third guess.
+- **Handoff nudge.** Once per session, when the conversation passes 150,000 tokens, Claude is told to write a 15-line note to `.claude/scratch/HANDOFF.md` so a fresh conversation can continue cheaply.
+- **Subagent context cap.** A subagent past 100,000 tokens is told once to write a 15-line handoff to `.claude/scratch/handoff-<agent_id>.md` and end its reply with `RELAY`. It then gets that one Write and 6 more tool calls; after that every tool is refused. The parent starts a replacement with the handoff path. The main conversation is never capped.
+- **Runaway-start guard.** A third start of the same agent with the same task is refused (prompts compared ignoring case, spacing and digits, over the last 30 starts of that caller), and so is a start past 40 (main conversation) or 10 (one subagent run) within the last 10 minutes. These are ceilings for a run that went wrong, not working limits.
+- **Start text.** Five short rules (about 60 words): read ranges, batch read-only calls, keep small work out of subagents, the two-attempt stop and what `RELAY` means.
+- **Skills** (typed by you): `/token-saver:handoff` and `/token-saver:diagnose`.
+
+## Change thresholds
+
+Create `.claude/token-saver.json` in the project:
+
+    { "readMaxBytes": 32000, "allowExtensions": [".csv"], "handoffTokens": 150000, "subagentCapTokens": 100000, "rewriteAutoApprove": false, "maxStartsMain": 40, "maxStartsSubagent": 10, "loopDetector": true }
+
+Every key is optional. `allowExtensions` lifts both the size gate and the lock/minified/map refusals for those extensions. The project root is `CLAUDE_PROJECT_DIR` when set, else the nearest folder above the working directory that has `.claude/token-saver.json`, `.claude/settings.json` or `.git`.
+
+## Limits
+
+On its own internal error the plugin stays silent and lets the call through: it saves tokens, it is not a security boundary. State (failure counts, start counts, relay flags) lives in the plugin data folder and is cleaned after 7 days.
+
+Each hook starts `node` once per event, which adds a few tens of milliseconds to every tool call.
+
+## Install
+
+Open a terminal and run these two lines, one after the other:
+
+    claude plugin marketplace add nehex36/token-saver
+    claude plugin install token-saver@token-saver
+
+Then, inside a Claude Code conversation, type `/reload-plugins` (or start a new conversation).
+
+To try the plugin for one session without installing it: `claude --plugin-dir /path/to/this/folder`.
+
+Test the hooks with `node hooks/test.mjs`.

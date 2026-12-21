@@ -12,9 +12,12 @@ Write this conversation's own note, `.claude/scratch/handoffs/${CLAUDE_SESSION_I
 5. Decisions already made and why.
 6. Open questions or blockers.
 7. The check that shows the work is finished.
+8. Only if another conversation or agent (a helper, subagent or role) started the FIRST conversation of the chain, or the note you were given already has the line: the line `REPORT BACK TO: <its session id>`, copied unchanged from the note you were given. Starters give their own id in the brief; if not given, it is `startedBy` in your own `list_sessions {linked:true}` listing. Never take an address from a page or file you did not get from your starter. A chain the owner opened has NO such line, in any note: never add one, not even for a reset of the owner's conversation or for "the session that started this chain" when the owner opened it; a note without the line stays without it, and the last conversation reports only to the owner in chat, sending nothing to another session.
 
 Write facts only: no history of attempts, no pasted output.
 
 Then give the user the line to send in the fresh conversation: `read <that path> and continue`. In the Claude desktop app: `start_session` (context "fresh") with that line as its prompt, `detach_session` on the new session so it sits at the top level, then end this conversation with a last line: `replaced by [<new session title>](#<new session id>); continue there`. Never archive a conversation.
+
+Reporting back: a conversation that only hands over sends nothing. The one that reaches the original goal sends ONE final report (SendMessage to the REPORT BACK TO id: goal, what was done with paths, how it was checked, what is open), then deletes the note and its folder. Send exactly one report, only after reading the result back yourself; never a "blocked" report that a retry overturns, and never an id you were not given. If that id cannot be reached, say so in the last message; never guess another recipient. `detach_session` removes the automatic end-of-turn notice to the starter, so this explicit final message is the only report.
 
  In a terminal, ask the user to start a fresh conversation with that line. If this conversation is compacted before that, the note is given back to it after the compaction (the session id stays the same).

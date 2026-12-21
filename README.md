@@ -20,7 +20,7 @@ It adds no agents and changes no workflow: it stops tokens from being spent on o
 
 Create `.claude/token-saver.json` in the project:
 
-    { "readMaxBytes": 32000, "allowExtensions": [".csv"], "handoffTokens": 150000, "subagentCapTokens": 100000, "rewriteAutoApprove": false, "maxStartsMain": 40, "maxStartsSubagent": 10, "loopDetector": true }
+    { "readMaxBytes": 32000, "allowExtensions": [".csv"], "handoffTokens": 400000, "subagentCapTokens": 100000, "rewriteAutoApprove": false, "maxStartsMain": 40, "maxStartsSubagent": 10, "loopDetector": true }
 
 Every key is optional. `allowExtensions` lifts both the size gate and the lock/minified/map refusals for those extensions. The project root is `CLAUDE_PROJECT_DIR` when set, else the nearest folder above the working directory that has `.claude/token-saver.json`, `.claude/settings.json` or `.git`.
 

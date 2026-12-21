@@ -25,7 +25,7 @@ function runHook(event, stdin, extraEnv = {}) {
 // ---------- config ----------
 test('config: defaults and overrides', () => {
   assert.equal(cfg.readMaxBytes, 32000);
-  assert.equal(cfg.handoffTokens, 150000);
+  assert.equal(cfg.handoffTokens, 400000);
   const c = R.mergeConfig({ readMaxBytes: 100, allowExtensions: ['csv', '.TSV'], handoffTokens: 5, junk: 1 });
   assert.equal(c.readMaxBytes, 100);
   assert.deepEqual(c.allowExtensions, ['.csv', '.tsv']);
@@ -252,7 +252,7 @@ test('handoff: token count comes from the last main-thread assistant row', () =>
 
 test('handoff: said once per session when over the threshold', () => {
   const env = { CLAUDE_PLUGIN_DATA: path.join(tmp, 'data-h') };
-  const big = transcript([asst(10), asst(200000)]);
+  const big = transcript([asst(10), asst(450000)]);
   const small = transcript([asst(10), asst(1000)]);
   const mk = (sid, t) => JSON.stringify({ session_id: sid, transcript_path: t, cwd: tmp, prompt: 'go' });
   assert.equal(runHook('UserPromptSubmit', mk('h0', small), env).out, '');

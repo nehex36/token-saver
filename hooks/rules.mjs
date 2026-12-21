@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 export const DEFAULTS = {
   readMaxBytes: 32000,
   allowExtensions: [],
-  handoffTokens: 150000,
+  handoffTokens: 400000,
   subagentCapTokens: 100000,
   rewriteAutoApprove: false,
   maxStartsMain: 40,
@@ -390,7 +390,7 @@ export function relayAdvice(agentId, sessionId) {
   return (
     'You are past the context cap for one run. Do not stop partway: finish the step you are on, and the whole task if little is left. ' +
     `Then, only if work remains, write a handoff of at most 15 lines to ${handoffPath(sessionId, agentId)} (your own file: done, verified, left to do, next step, files changed), ` +
-    'and end your reply with that path and the single last line RELAY.'
+    'and end your reply with that path and the single last line RELAY. A run that only hands over reports nothing; the replacement that finishes the whole task answers whoever started the first run, with the result.'
   );
 }
 

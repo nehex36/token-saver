@@ -263,6 +263,7 @@ test('handoff: said once per session when over the threshold', () => {
   assert.match(first.out, /fully done/);
   assert.doesNotMatch(first.out, /clear_session|\/clear/, 'never clears itself');
   assert.match(first.out, /start_session.*detach_session.*replaced by/s, 'desktop: new session at top level, old one points to it');
+  assert.match(first.out, /start_session[^)]*"Name 2", then "Name 3"/, 'desktop: the new session gets the old title plus the next number');
   assert.doesNotMatch(first.out, /archive_session|parentSessionId/, 'no archiving, no parent messaging');
   assert.match(first.out, /In a terminal, ask the user to start a fresh conversation/, 'terminal: asks the user');
   assert.match(first.out, /15 lines/);

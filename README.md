@@ -16,6 +16,17 @@ It adds no agents and changes no workflow: it stops tokens from being spent on o
 - **Start text.** Five short rules and a note on `RELAY`, under 90 words: read ranges, batch read-only calls, keep small work out of subagents, the subagent model rule and the two-attempt stop.
 - **Skills** (typed by you): `/token-saver:handoff` and `/token-saver:diagnose`.
 
+## When to hand off
+
+token-saver speaks once, at the mark (400,000 tokens by default; change it with `handoffTokens`). Up to that point each conversation decides for itself, with no hook involved:
+
+- Little work remains (a few edits and one check from done, and the conversation still holds the files in mind): finish it, do not hand off.
+- A lot remains (several separate steps, new code to learn, a long test cycle), or the conversation is getting confused (repeating steps, losing track of what was tried or decided, contradicting earlier facts, re-reading the same files): hand off now.
+- A new, unrelated request while the context is already long: hand off.
+- In doubt: finish first if the finish is close, otherwise hand off. Say the decision and the reason in one short line.
+
+At the mark the hook is the hard limit: finish the request in hand, then hand off, whatever is left.
+
 ## Change thresholds
 
 Create `.claude/token-saver.json` in the project:

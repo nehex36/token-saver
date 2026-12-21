@@ -3,6 +3,8 @@ name: handoff
 description: Write a handoff note so a fresh conversation can continue.
 disable-model-invocation: true
 ---
+Decide first: if little work remains (a few edits and one check from done) and you are not confused, finish the task instead of handing off. Hand off when a lot remains, when you are repeating steps or losing track, or when the owner starts unrelated work in a long context. At the hook's mark (400k tokens) finish the request in hand, then hand off. Say the decision in one line.
+
 Write this conversation's own note, `.claude/scratch/handoffs/${CLAUDE_SESSION_ID}.md` (create the folder if needed; if no id shows in that path, use the path the token-saver notice gave). Never write another conversation's note or a shared `HANDOFF.md`. Finish the request in hand first: never stop partway to write it. At most 15 lines:
 
 1. Goal, one line.
